@@ -1,0 +1,641 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Mission Control · demo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#1c1c1f;--l1:#242428;--l2:#2e2e33;--l3:#37373d;--hair:#38383e;--fg:#e8e8ea;--muted:#8d8d96;--faint:#5f5f67;
+--amber:#e5b454;--red:#ec6a5e;--blue:#5aa9f0;--green:#63c785;--violet:#a98bf0;
+/* Motion tokens, matched to Tern (tern docs: elements/chrome overlay, reference/api-window layout transitions, elements/motion) */
+--out:cubic-bezier(.16,1,.3,1);--t-fast:150ms;--t-layout:200ms;--t-pop:220ms;--t-sheet:320ms;--t-fade:260ms}
+*{box-sizing:border-box}
+body{margin:0;background:#111113;font:13px/1.45 Geist,system-ui,sans-serif;color:var(--fg);font-feature-settings:"tnum";height:100vh;overflow:hidden}
+button{font:inherit;cursor:pointer}
+.amber{color:var(--amber)}.red{color:var(--red)}.blue{color:var(--blue)}.green{color:var(--green)}.mut{color:var(--muted)}.faint{color:var(--faint)}.violet{color:var(--violet)}
+.mono{font-family:"Geist Mono";font-size:12px}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;flex:none}
+kbd{font:11px "Geist Mono";color:var(--muted);border:1px solid var(--hair);border-radius:4px;padding:0 4px}
+
+/* Tern window behind */
+.win{position:fixed;inset:0;display:flex;flex-direction:column}
+.tabs-top{height:36px;display:flex;align-items:center;gap:4px;padding:0 12px 0 80px;border-bottom:1px solid #222226}
+.ttab{display:flex;align-items:center;gap:7px;padding:4px 10px;border-radius:7px;color:var(--muted);font-size:12px;cursor:pointer;max-width:230px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:background-color var(--t-fast) var(--out),color var(--t-fast) var(--out)}
+.ttab.on{background:var(--l1);color:var(--fg)}
+.term{flex:1;margin:6px;border-radius:9px;background:#18181b;border:1px solid #232327;padding:14px 18px;font:12.5px/1.6 "Geist Mono";color:#b9b9c0;overflow:hidden}
+.term .u{color:var(--fg)}.term .t{color:var(--faint)}
+.wbar{height:30px;flex:none;border-top:1px solid #222226;display:flex;align-items:center;padding:0 14px;color:var(--muted);font-size:12px;gap:16px;position:relative}
+.pill{position:absolute;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:2px 12px;border-radius:99px;background:var(--l1);border:1px solid var(--hair);color:var(--fg);cursor:pointer;white-space:nowrap;transition:background-color var(--t-fast) var(--out)}
+.pill:hover{background:var(--l2)}
+.wright{margin-left:auto;display:flex;gap:16px}
+.note{position:fixed;top:44px;right:20px;color:var(--faint);font-size:11.5px;text-align:right;z-index:1;display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.note .btn{font-size:11.5px}
+
+/* dock card (Tern widget card) */
+.wcard{position:fixed;bottom:38px;left:50%;width:460px;background:var(--l1);border:1px solid var(--hair);border-radius:10px;box-shadow:0 18px 50px #000b;font-size:12px;padding:10px 0;z-index:5;
+  opacity:0;visibility:hidden;transform:translateX(-50%) translateY(8px) scale(.98);transform-origin:50% 100%;
+  transition:opacity var(--t-pop) var(--out),transform var(--t-pop) var(--out),visibility 0s linear var(--t-pop)}
+.wcard.open{opacity:1;visibility:visible;transform:translateX(-50%);transition:opacity var(--t-pop) var(--out),transform var(--t-pop) var(--out)}
+.wcard .h{display:flex;align-items:center;gap:8px;padding:2px 14px 8px;font-weight:600;font-size:13px}
+.wcard .r{display:grid;grid-template-columns:90px 1fr;gap:8px;padding:3px 14px}.wcard .r>span:first-child{color:var(--muted)}
+.wcard .steps{padding:4px 14px 0}.wcard .steps div{color:var(--muted);padding:1px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wcard .acts{display:flex;gap:6px;padding:9px 14px 2px;border-top:1px solid var(--hair);margin-top:8px}
+.wcard .sum{margin:8px 14px 0}
+
+/* overlay (Tern overlay: pop 220ms, faster close) */
+.scrim{position:fixed;inset:0;background:#0009;backdrop-filter:blur(3px);display:grid;place-items:center;z-index:10;
+  opacity:0;visibility:hidden;transition:opacity 150ms ease,visibility 0s linear 150ms}
+.scrim.open{opacity:1;visibility:visible;transition:opacity var(--t-pop) var(--out)}
+.ov{width:1260px;max-width:96vw;height:740px;max-height:92vh;background:var(--bg);border:1px solid var(--hair);border-radius:14px;box-shadow:0 30px 80px #000c;display:flex;flex-direction:column;overflow:hidden;position:relative;
+  transform:scale(.98);opacity:.4;transition:transform 150ms ease,opacity 150ms ease}
+.scrim.open .ov{transform:none;opacity:1;transition:transform var(--t-pop) var(--out),opacity var(--t-pop) var(--out)}
+.head{display:flex;justify-content:space-between;align-items:center;padding:14px 20px 10px}
+.title{font-size:15px;font-weight:600}.meta{color:var(--muted);margin-left:10px}
+.badge{font-size:11px;padding:2px 8px;border-radius:99px;border:1px solid var(--hair);color:var(--muted);margin-left:6px;cursor:pointer}
+.badge.amber{color:var(--amber);border-color:#e5b45455}
+.btn{font-size:12px;background:var(--l2);color:var(--fg);border:1px solid var(--hair);border-radius:7px;padding:4px 10px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden;transition:background-color var(--t-fast) var(--out),color var(--t-fast) var(--out),border-color var(--t-fast) var(--out)}
+.btn:hover{background:var(--l3)}
+.btn.primary{background:var(--fg);color:#111;border-color:var(--fg);font-weight:500}.btn.primary kbd{color:#555;border-color:#aaa}
+.btn.danger{color:var(--red)}
+.btn.quiet{background:none;border-color:transparent;color:var(--muted)}
+.btn.loading{pointer-events:none;background:var(--l1);border-color:var(--hair)}
+.btn .el{font:11px "Geist Mono";color:var(--faint);min-width:3.2ch;text-align:right}
+.stats{display:flex;padding:0 20px 12px}.stat{flex:1;padding:2px 16px;border-left:1px solid var(--hair)}.stat:first-child{border:0;padding-left:0}
+.stat b{display:block;font-size:20px;font-weight:500;overflow:hidden;height:1.45em;line-height:1.45em}.stat b>span{display:inline-block}
+.stat>span{color:var(--muted);font-size:12px}
+.vtabs{display:flex;gap:22px;padding:0 20px;border-bottom:1px solid var(--hair);position:relative}
+.vtab{padding:8px 0;color:var(--muted);cursor:pointer;transition:color var(--t-layout) var(--out)}.vtab.on{color:var(--fg)}.vtab i{font-style:normal;color:var(--faint);margin-left:4px}
+.ind{position:absolute;pointer-events:none}
+.vtabs .ind{bottom:-1px;height:2px;background:var(--fg);border-radius:1px}
+.body{flex:1;display:flex;gap:18px;padding:12px 20px;min-height:0}
+.list{flex:1;min-width:0;display:flex;flex-direction:column;overflow:auto}
+.tool{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;color:var(--muted);font-size:12px}
+.seg{display:flex;background:var(--l1);border:1px solid var(--hair);border-radius:7px;padding:2px;position:relative}
+.seg>span{padding:2px 10px;border-radius:5px;cursor:pointer;position:relative;z-index:1;transition:color var(--t-layout) var(--out)}.seg>span.on{color:var(--fg)}
+.seg .ind{z-index:0;top:2px;bottom:2px;background:var(--l2);border-radius:5px}
+table{width:100%;border-collapse:collapse;table-layout:fixed}
+th{font-weight:500;font-size:11px;color:var(--faint);text-align:left;padding:5px 8px;border-bottom:1px solid var(--hair);text-transform:uppercase;letter-spacing:.04em}
+td{padding:7px 8px;border-bottom:1px solid #2a2a2f;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
+tbody tr{cursor:pointer}tbody tr:hover td{background:#26262a}
+tr.sel td{background:var(--l2)!important}tr.sel td:first-child{box-shadow:inset 2px 0 var(--sel,var(--fg))}
+tr.group td{background:none!important;cursor:default;color:var(--faint);font-size:11px;text-transform:uppercase;letter-spacing:.05em;padding-top:12px;border-bottom:1px solid var(--hair)}
+.cnt{display:inline-block}
+.stw{display:flex;align-items:center;gap:7px;font-size:12px}
+.tk{font-family:"Geist Mono";font-size:12px;color:var(--muted)}
+.meter{display:inline-block;width:46px;height:4px;background:var(--l2);border-radius:2px;margin-right:6px;vertical-align:2px;overflow:hidden}.meter i{display:block;height:100%;background:var(--muted)}
+.flag{color:var(--amber);font-size:11px;margin-left:6px}
+.qaw{font-size:12px;display:inline-block}
+.card{width:450px;flex:none;background:var(--l1);border:1px solid var(--hair);border-radius:10px;display:flex;flex-direction:column;overflow:hidden}
+.ch{padding:12px 14px;border-bottom:1px solid var(--hair);display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.ch .t{font-weight:600}.ch .m{color:var(--muted);font-size:12px;margin-top:2px}
+.ch .acts{display:flex;gap:6px;flex:none}
+.cbody{flex:1;overflow:auto;display:flex;flex-direction:column;padding-top:6px}
+.cbody>*{flex:none}
+.kv{display:grid;grid-template-columns:92px 1fr;gap:5px 10px;padding:12px 14px;font-size:12px}.kv dt{color:var(--muted)}.kv dd{margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sec{padding:4px 14px 2px;color:var(--faint);font-size:11px;text-transform:uppercase;letter-spacing:.05em}
+.q{margin:0 14px 10px;padding:10px 12px;border-left:2px solid var(--amber);background:#e5b45410;border-radius:0 6px 6px 0;font-size:12.5px}
+.q.red{border-color:var(--red);background:#ec6a5e12}.q.blue{border-color:var(--blue);background:#5aa9f010}.q.green{border-color:var(--green);background:#63c78510}
+.q small{display:block;color:var(--muted);font-size:11px;margin-bottom:3px}
+.q pre{margin:6px 0 0;font:11.5px/1.5 "Geist Mono";color:var(--muted);white-space:pre-wrap}
+.form-prev{margin:0 14px 10px;border:1px solid var(--hair);border-radius:8px;font-size:12px}
+.form-prev div{display:flex;justify-content:space-between;gap:10px;padding:6px 10px;border-bottom:1px solid #2c2c31}.form-prev div:last-child{border:0}
+.form-prev span:last-child{color:var(--muted);text-align:right}
+.steps{padding:0 14px 10px;font-size:12px}
+.steps>div{display:flex;gap:8px;padding:2px 0;white-space:nowrap;overflow:hidden}.steps>div>span:first-child{color:var(--faint);width:44px;flex:none;font-family:"Geist Mono";font-size:11px;padding-top:1px}
+.steps>div>span:last-child{overflow:hidden;text-overflow:ellipsis}
+.reply{border-top:1px solid var(--hair);padding:10px 14px;display:flex;flex-direction:column;gap:8px}
+.reply .row{display:flex;gap:8px}
+.reply input{flex:1;font:inherit;background:var(--bg);border:1px solid var(--hair);border-radius:7px;color:var(--fg);padding:6px 10px;outline:none;transition:border-color var(--t-fast) var(--out)}
+.reply input:focus{border-color:var(--muted)}
+.reply .hint{font-size:11px;color:var(--faint)}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{font-size:11.5px;padding:3px 9px;border-radius:99px;border:1px solid var(--hair);color:var(--muted);background:none;cursor:pointer;transition:color var(--t-fast) var(--out),border-color var(--t-fast) var(--out)}.chip:hover{color:var(--fg);border-color:var(--muted)}
+.dock{border-top:1px solid var(--hair);padding:7px 20px;color:var(--muted);font-size:12px;display:flex;gap:16px}
+.dock kbd{margin-right:4px}
+a{color:inherit;text-decoration:none;border-bottom:1px dotted var(--faint)}
+.empty{margin:auto;text-align:center;color:var(--muted);padding:40px}
+
+/* QA */
+.qa{margin:0 14px 10px;border:1px solid var(--hair);border-radius:8px;font-size:12px;overflow:hidden}
+.qa .qh{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 10px;background:#ffffff06;border-bottom:1px solid var(--hair)}
+.qa .qh b{font-weight:600}
+.qa .qh .btn{flex:none}
+.qa .qh>span:first-child{white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.qa .ck{display:grid;grid-template-columns:16px 1fr auto;gap:8px;padding:5px 10px;border-bottom:1px solid #2c2c31;align-items:baseline}
+.qa .ck .g{display:inline-block;width:12px;text-align:center}
+.qa .ev{font-size:11px;color:var(--muted);border:1px solid var(--hair);border-radius:99px;padding:0 7px;white-space:nowrap}
+.qa .qs{padding:7px 10px;color:var(--muted);font-size:11.5px}
+
+/* sheets (Tern right-docked overlay: slide 320ms) */
+.sheet{position:absolute;top:0;right:0;bottom:0;width:520px;background:var(--l1);border-left:1px solid var(--hair);box-shadow:-20px 0 50px #0008;display:flex;flex-direction:column;z-index:3;
+  transform:translateX(102%);visibility:hidden;transition:transform 200ms ease,visibility 0s linear 200ms}
+.sheet.open{transform:none;visibility:visible;transition:transform var(--t-sheet) var(--out)}
+.sheet .sh{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid var(--hair)}
+.sheet .sb{padding:14px 18px;overflow:auto;font-size:12.5px;line-height:1.6}
+.sheet h4{margin:14px 0 4px;font-size:11px;color:var(--faint);text-transform:uppercase;letter-spacing:.05em;font-weight:500}
+.sheet ul{margin:0;padding-left:16px}.sheet li{margin:3px 0}
+.proof h3{margin:18px 0 4px;font-size:13px;display:flex;gap:8px;align-items:baseline}
+.proof .pk{display:grid;grid-template-columns:78px 1fr;gap:3px 10px;font-size:12px;margin:4px 0 8px}.proof .pk span:nth-child(odd){color:var(--muted)}
+.proof .shot{height:120px;border:1px dashed var(--hair);border-radius:8px;display:grid;place-items:center;color:var(--faint);font-size:11.5px;margin:6px 0;background:repeating-linear-gradient(135deg,#ffffff04 0 10px,transparent 10px 20px)}
+.proof pre{font:11.5px/1.5 "Geist Mono";color:var(--muted);background:var(--bg);border:1px solid var(--hair);border-radius:7px;padding:8px 10px;white-space:pre-wrap;margin:6px 0}
+
+/* Summary: skeleton → streamed words (Tern md stream) → settled */
+.sum{margin:0 14px 10px;overflow:hidden}
+.sum-in{padding:10px 12px;border-left:2px solid var(--hair);background:#ffffff05;border-radius:0 6px 6px 0;font-size:12.5px;transition:border-color 400ms var(--out),background-color 400ms var(--out)}
+.sum.done .sum-in{border-color:var(--violet);background:#a98bf010}
+.sum.streaming .sum-in{border-color:#a98bf066}
+.sum-head{display:flex;justify-content:space-between;gap:10px;font-size:11px;color:var(--muted);margin-bottom:4px}
+.sum-meta{font-family:"Geist Mono";color:var(--faint)}
+.sum-text{line-height:1.5;transition:opacity var(--t-layout) var(--out)}
+.sum.stale .sum-text{opacity:.4}
+.sum-text .w{animation:wordIn 260ms var(--out) both}
+@keyframes wordIn{from{opacity:0;filter:blur(3px)}to{opacity:1;filter:blur(0)}}
+.caret{display:inline-block;width:6px;height:12px;background:var(--violet);vertical-align:-1px;margin-left:2px;border-radius:1px;animation:caret 1s steps(1) infinite}
+@keyframes caret{50%{opacity:0}}
+
+/* Tern shimmer / skeleton: 2 s linear sweep on one shared clock */
+@keyframes shim{from{background-position:100% 0}to{background-position:-100% 0}}
+.shim{background:linear-gradient(90deg,var(--faint) 0%,var(--faint) 30%,var(--muted) 42%,var(--fg) 50%,var(--muted) 58%,var(--faint) 70%,var(--faint) 100%);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:shim 2s linear infinite}
+.bar{height:9px;border-radius:4px;margin:6px 0;background:linear-gradient(90deg,var(--l2) 0%,var(--l3) 50%,var(--l2) 100%);background-size:200% 100%;animation:shim 2s linear infinite}
+/* Tern spinner */
+.spin{display:inline-block;width:10px;height:10px;border:1.5px solid var(--hair);border-top-color:var(--blue);border-radius:50%;animation:spin .8s linear infinite;vertical-align:-1px}
+@keyframes spin{to{transform:rotate(360deg)}}
+/* Tern -stencil-particles: sparks */
+.spark{position:fixed;width:4px;height:4px;border-radius:50%;pointer-events:none;z-index:40}
+.ghost{position:fixed;z-index:11;pointer-events:none}
+.toast{position:fixed;bottom:72px;left:50%;background:var(--l2);border:1px solid var(--hair);border-radius:9px;padding:8px 14px;font-size:12px;box-shadow:0 10px 30px #000a;z-index:30;white-space:nowrap;
+  opacity:0;visibility:hidden;transform:translateX(-50%) translateY(6px);transition:opacity var(--t-fade) ease,transform var(--t-fade) ease,visibility 0s linear var(--t-fade)}
+.toast.show{opacity:1;visibility:visible;transform:translateX(-50%);transition:opacity var(--t-pop) var(--out),transform var(--t-pop) var(--out)}
+</style></head><body>
+
+<div class="win">
+  <div class="tabs-top" id="ttabs"></div>
+  <div class="term" id="term"></div>
+  <div class="wbar">
+    <span>~/code/tidepool</span><span id="wbranch">main</span>
+    <span class="pill" id="pill"></span>
+    <span class="wright"><span id="wneeds" class="amber"></span><span>12:41</span></span>
+  </div>
+</div>
+<div class="note"><span>Mission Control · a demo with made-up sessions</span><span>⌥Space opens it · click the pill at the bottom · click a tab to change focus</span><button class="btn" id="liveBtn">▶ Play live updates</button></div>
+<div class="wcard" id="wcard"></div>
+
+<div class="scrim" id="scrim"><div class="ov">
+  <div class="head" id="ovhead">
+    <div><span class="title">Mission Control</span><span class="meta" id="hmeta"></span></div>
+    <div style="display:flex;align-items:center;gap:8px">
+      <span class="badge amber" id="collbadge">1 collision</span>
+      <button class="btn" id="digestBtn">Digest <kbd>D</kbd></button>
+      <button class="btn quiet" id="closeBtn">Close <kbd>esc</kbd></button>
+    </div>
+  </div>
+  <div class="stats" id="stats"></div>
+  <div class="vtabs" id="vtabs"></div>
+  <div class="body" id="body"></div>
+  <div class="dock" id="dock"></div>
+  <div class="sheet" id="sheet">
+    <div class="sh"><span class="title" style="font-size:14px">While you were away <span class="mut" style="font-weight:400;font-size:12px">· since 11:02, 1h 39m</span></span><button class="btn quiet" data-close>Close <kbd>esc</kbd></button></div>
+    <div class="sb" id="digestBody"></div>
+  </div>
+  <div class="sheet" id="proof"></div>
+</div></div>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+/* ---------- data: a made-up team building "Tidepool", a shared team calendar ---------- */
+const S = [
+ {id:"merge",short:"SHIP",tab:"Dark mode release",title:"Shipping dark mode to production",ticket:"TP-482",repo:"tidepool/web",branch:"tp-482-dark-mode-release",state:"asks",phase:[4,5,"Release"],age:"3m",now:"Merge to production now?",
+  goal:"Ship dark mode for the calendar",jobs:"CI passed · 1 helper idle",touched:"release merge · prod deploy",cost:"$4.10 · 38 min",
+  prs:[["web#1291","Release: dark mode for the calendar"]],
+  quote:"Checks are green on the release PR. Say when to merge it to production.",chips:["Merge it","Wait for Maya","Show me the diff first"],primary:"Merge it",
+  steps:[["3m","Waiting for your merge call"],["4m","CI passed on web#1291"],["9m","Opened the release PR"],["12m","Merged web#1288 into main"]]},
+ {id:"scope",short:"PLAN",tab:"Q3 backlog",title:"Prioritizing the Q3 backlog",ticket:null,repo:"—",branch:"—",state:"form",phase:[1,4,"Triage"],age:"11m",now:"Form: priority for 4 tickets",
+  goal:"Turn the Q3 wishlist into an ordered backlog",jobs:"none",touched:"issue tracker, read only",cost:"$0.80 · 14 min",prs:[],
+  form:[["TP-501 Recurring events editor","P1 (preselected)"],["TP-507 Slack reminders","P2 (preselected)"],["TP-512 iCal import fixes","P3 (preselected)"],["TP-520 Old settings page cleanup","Later (preselected)"]],
+  steps:[["11m","Opened a form with 4 questions"],["13m","Read 4 tickets"],["14m","Read Maya's planning notes"]]},
+ {id:"deploy",short:"PUBLISH",tab:"Publish ui 3.2.0",title:"Publishing @tidepool/ui 3.2.0",ticket:"TP-476",repo:"tidepool/ui",branch:"main",state:"approval",phase:[2,4,"Publish"],age:"1m",now:"Allow: npm publish",
+  goal:"Publish the theme-aware button and bump the apps",jobs:"none",touched:"npm registry",cost:"$1.20 · 9 min",prs:[["ui#214","Button: focus ring follows the theme"]],
+  approval:"npm publish --access public",
+  steps:[["1m","Asked to run npm publish"],["2m","Built, 0 type errors"],["5m","Bumped version to 3.2.0"]]},
+ {id:"email",short:"SEARCH",tab:"Search highlighting",title:"Fixing search result highlighting",ticket:"TP-489",repo:"tidepool/web",branch:"tp-489-search-highlight",state:"failed",phase:[3,5,"Fix"],age:"6m",now:"Type check red on tidepool/web",coll:true,
+  goal:"Highlight every match in search results",jobs:"CI failed 2×",touched:"CommandBar.tsx",cost:"$2.30 · 26 min",prs:[["web#1297","Search: highlight every match, not just the first"]],
+  error:"src/components/CommandBar.tsx:88\n  Property 'matchRanges' does not exist on type 'SearchHit'.",chips:["Fix the type error","Rebase on main first","Stop here"],primary:"Fix the type error",
+  steps:[["6m","CI failed: type check"],["9m","Pushed 2 commits"],["15m","CI failed: type check"]]},
+ {id:"verify",short:"INVITE",tab:"Invite links",title:"Adding team invite links",ticket:"TP-493",repo:"tidepool/web",branch:"tp-493-invite-links",state:"working",phase:[3,5,"Build"],age:"12m",now:"QA: an expired link shows a friendly error",coll:true,
+  goal:"Admins can share an invite link that expires in 7 days",jobs:"1 helper running",touched:"CommandBar.tsx, invites.ts",cost:"$3.40 · 41 min",prs:[],
+  steps:[["now","QA: an expired link shows a friendly error"],["1m","Edited invites.ts"],["2m","Added “Invite teammate” to CommandBar.tsx"],["4m","Read the invites API spec"]]},
+ {id:"bgimg",short:"AVATAR",tab:"Sharp avatars",title:"Fixing blurry avatars on retina screens",ticket:"TP-485",repo:"tidepool/api",branch:"tp-485-sharp-avatars",state:"working",phase:[5,6,"Ship"],age:"2m",now:"Waiting on CI · 2 checks",
+  goal:"Avatars look sharp on high-density screens",jobs:"CI running · 2 checks",touched:"api, web",cost:"$2.90 · 33 min",prs:[["api#733","Serve 2x avatar sizes"],["web#1293","Use srcset for avatars"]],
+  steps:[["now","Waiting on CI"],["2m","Pushed tp-485-sharp-avatars"],["6m","Ran lint, 0 issues"]]},
+ {id:"mc",short:"MC",tab:"Mission Control",title:"Designing Mission Control",ticket:null,repo:"side project",branch:"—",state:"working",phase:[1,5,"Design"],age:"now",now:"Building the demo",
+  goal:"One overlay to see and steer every agent session",jobs:"none",touched:"mission-control-demo.html",cost:"$6.10 · 52 min",prs:[],
+  steps:[["now","Writing mission-control-demo.html"],["4m","Read the agent's extension docs"],["9m","Read the terminal's widget docs"]]},
+ {id:"subj",short:"TZ",tab:"Reminder timezones",title:"Fixed the reminder timezone bug",ticket:"TP-470",repo:"tidepool/api",branch:"—",state:"done",phase:[5,5,"Done"],age:"1h",now:"Merged and deployed to prod",
+  goal:"Reminders arrive at the user's local time",jobs:"none",touched:"merge · prod deploy",cost:"$7.80 · 1h 50m",prs:[["api#729","Reminders: send at the user's local time"]],
+  result:"Merged and deployed to production. Delete the 2 branches when ready.",
+  steps:[["1h","Removed 2 worktrees"],["1h","Prod deploy succeeded"],["1h","Merged api#729"]]},
+ {id:"recur",short:"EXPORT",tab:"CSV export",title:"CSV export (paused)",ticket:"TP-455",repo:"tidepool/api",branch:"tp-455-csv-export",state:"idle",phase:[2,5,"Build"],age:"4d",now:"Idle since Monday",stale:true,
+  goal:"Export a team's events as CSV",jobs:"1 watcher still running",touched:"worktree api-tp-455-csv-export",cost:"$5.00 · 1h 10m",prs:[["api#701","CSV export for events (draft)"]],
+  steps:[["4d","Paused: waiting on design"],["4d","Opened draft PR"]]},
+];
+const QAS={passed:["passed","green"],partial:["partial","amber"],failed:["failed","red"],running:["running","blue"],none:["not run","mut"],na:["not needed","faint"]};
+const QA={
+ merge:{status:"partial",summary:"5 of 6 checks passed before merge. The post-deploy check on production is still open.",where:"Preview deploy, as qa-admin@example.com",when:"25m ago",record:"the PR description · 4 screenshots, 1 contrast report",
+  checks:[["pass","Calendar renders in dark mode with no white flash","screenshot",{steps:"Switch to dark, open week view, scroll through 3 weeks",expected:"No white frames while loading",observed:"0 white frames in a 60 fps recording",shot:"Week view in dark mode, mid-scroll"}],
+   ["pass","Theme follows the system setting and the toggle","screenshot",{steps:"Flip the OS theme, then use the in-app toggle",expected:"App follows the OS until the toggle is used",observed:"Followed the OS, then stuck to the toggle",shot:"Settings › Appearance with the toggle"}],
+   ["pass","Event colors keep 4.5:1 contrast","report",{steps:"Run the contrast check on all 12 event colors",expected:"Every color ≥ 4.5:1 on the dark background",observed:"Lowest is 4.8:1 (teal)",log:"teal    4.8:1  ok\norange  6.1:1  ok\nviolet  5.3:1  ok\n… 9 more, all ok"}],
+   ["pass","Theme choice survives a reload","log",{steps:"Pick dark, reload, sign out and back in",expected:"Still dark",observed:"Still dark after both",log:'localStorage["theme"] = "dark"\nGET /api/me → {"theme":"dark"}'}],
+   ["pass","No console errors while switching","log",{steps:"Toggle the theme 20 times with the console open",expected:"No new errors",observed:"0 errors, 1 old warning also on main",log:"Warning: findDOMNode is deprecated (already on main)"}],
+   ["open","Same flow on production after deploy","planned",{steps:"Repeat check 1 on the live app once the deploy finishes",expected:"No white flash",observed:"Not run yet: waiting for the merge"}]]},
+ email:{status:"none",summary:"Not run: blocked on the red type check.",where:"—",when:"—",record:"—",checks:[]},
+ verify:{status:"running",summary:"2 of 4 checks done so far.",where:"Local stack, localhost:3000",when:"now",record:"the PR description when done",
+  checks:[["pass","Admin can create a link and copy it","screenshot",{steps:"Team settings › Invite › Create link",expected:"A link with a 7-day expiry, copied",observed:"Link created, copy toast shown",shot:"Invite dialog with the new link"}],
+   ["pass","The link joins the right team","screenshot",{steps:"Open the link in a private window, sign up",expected:"Lands in the inviting team",observed:"Joined “Design team”",shot:"New member in the team list"}],
+   ["run","An expired link shows a friendly error","",{steps:"Set the clock 8 days ahead, open the link",expected:"“This invite has expired” with a way to ask for a new one",observed:"Running now"}],
+   ["open","Revoking a link stops new joins","",{steps:"Revoke, then open the link",expected:"Blocked with a clear message",observed:"Not run yet"}]]},
+ bgimg:{status:"partial",summary:"3 passed. Android not checked.",where:"Local web + staging API",when:"20m ago",record:"the PR description · 3 screenshots",
+  checks:[["pass","Avatars are sharp at 2x","screenshot",{steps:"Open the team list on a retina screen",expected:"Crisp avatars",observed:"Crisp, 2x image served",shot:"Team list, before (blurry) / after"}],
+   ["pass","1x screens still get the small file","network",{steps:"Same page on a 1x screen",expected:"1x image, same size as before",observed:"1x image, 14 KB",log:"GET /avatars/218?size=64 200 14 KB"}],
+   ["pass","Uploading a new avatar still works","screenshot",{steps:"Upload a new photo",expected:"Shows at once, sharp",observed:"Shown at once",shot:"Profile with the new avatar"}],
+   ["skip","Android app","",{steps:"—",expected:"—",observed:"Skipped: no Android device handy"}]]},
+ subj:{status:"partial",summary:"Passed on staging. Not yet checked on production after deploy.",where:"Staging",when:"2h ago",record:"the PR description · 2 screenshots",
+  checks:[["pass","A 9:00 reminder arrives at 9:00 in Berlin","screenshot",{steps:"Set the user to Europe/Berlin, schedule a 9:00 reminder",expected:"Arrives 9:00 local",observed:"Arrived 9:00:02 local",shot:"Reminder email with its timestamp"}],
+   ["pass","Daylight saving switch","log",{steps:"Fake the clock across the March switch",expected:"Still 9:00 local",observed:"9:00 local on both sides",log:"2026-03-28 09:00 CET  sent\n2026-03-29 09:00 CEST sent"}],
+   ["open","Production check","",{steps:"Same reminder on production",expected:"Arrives on time",observed:"Not run yet"}]]},
+ deploy:{status:"na",summary:"Package publish only; the app bump PRs get their own QA.",where:"—",when:"—",record:"—",checks:[]},
+ scope:{status:"na",summary:"No code changes.",where:"—",when:"—",record:"—",checks:[]},
+ mc:{status:"na",summary:"Design only so far.",where:"—",when:"—",record:"—",checks:[]},
+ recur:{status:"none",summary:"Paused before QA.",where:"—",when:"—",record:"—",checks:[]},
+};
+const ST={asks:{w:"asks",c:"--amber",g:"Needs you",o:0},form:{w:"form",c:"--amber",g:"Needs you",o:0},approval:{w:"approval",c:"--amber",g:"Needs you",o:0},
+ failed:{w:"CI failed",c:"--red",g:"Needs you",o:0},working:{w:"working",c:"--blue",g:"Working",o:1},done:{w:"done",c:"--green",g:"Done",o:2},idle:{w:"idle",c:"--faint",g:"Idle",o:3}};
+const CK={pass:["✓","green"],fail:["✗","red"],run:["","blue"],open:["○","mut"],skip:["–","mut"]};
+const VIEWS=["sessions","release","collisions","stale"];
+
+/* ---------- state ---------- */
+let focusId="merge",sel="merge",view="sessions",filter="all",mcOpen=false,cardOpen=false,beaconAt=performance.now();
+const SUM={};
+const $=id=>document.getElementById(id);
+const esc=t=>String(t).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const get=id=>S.find(s=>s.id===id);
+const needs=s=>ST[s.state].o===0;
+const pr=p=>`<a href="#">${p[0]}</a> (${esc(p[1])})`;
+
+/* ---------- motion primitives (each maps to a Tern capability) ---------- */
+const M={fast:150,layout:200,pop:220,word:38,out:"cubic-bezier(.16,1,.3,1)"};
+const anim=(el,kf,o={})=>el?el.animate(kf,{duration:o.d??M.layout,easing:o.e??M.out,delay:o.delay??0,fill:o.fill??"backwards"}):null;
+// -stencil-text-effect: morph
+const morph=el=>anim(el,[{opacity:0,filter:"blur(3px)"},{opacity:1,filter:"blur(0)"}]);
+// -stencil-text-effect: numeric
+const roll=(el,a,b)=>{if(a===undefined||a===b||!el)return;anim(el,[{transform:`translateY(${b>a?70:-70}%)`,opacity:0},{transform:"translateY(0)",opacity:1}],{d:260})};
+// list items arrive staggered (Tern lists, messages: rise and fade)
+const stagger=(els,{y=6,x=0,step=22,d=280,delay=0,max=12}={})=>[...els].forEach((e,i)=>anim(e,[{opacity:0,transform:`translate(${x}px,${y}px)`},{opacity:1,transform:"translate(0,0)"}],{d,delay:delay+Math.min(i,max)*step}));
+// layout transition on one box: size change glides instead of jumping
+function grow(el,mutate){if(!el){mutate();return}const a=el.getBoundingClientRect().height;mutate();const b=el.getBoundingClientRect().height;if(Math.abs(a-b)>.5)el.animate([{height:a+"px"},{height:b+"px"}],{duration:M.layout,easing:M.out})}
+function growW(el,mutate){if(!el){mutate();return}const a=el.getBoundingClientRect().width;mutate();const b=el.getBoundingClientRect().width;if(Math.abs(a-b)>.5)el.animate([{width:a+"px"},{width:b+"px"}],{duration:M.layout,easing:M.out})}
+// a new key fades in where it lands, pushing siblings (layout transition)
+function foldIn(el,o={}){if(!el)return;const h=el.getBoundingClientRect().height;el.style.overflow="hidden";const a=el.animate([{height:"0px",opacity:0,marginBottom:"0px"},{height:h+"px",opacity:1,marginBottom:getComputedStyle(el).marginBottom}],{duration:o.d??260,easing:M.out,delay:o.delay??0,fill:"backwards"});a.onfinish=()=>el.style.overflow="";return a}
+function foldOut(el,o={}){if(!el)return Promise.resolve();const h=el.getBoundingClientRect().height;el.style.overflow="hidden";return el.animate([{height:h+"px",opacity:1},{height:"0px",opacity:0,marginBottom:"0px",paddingTop:"0px",paddingBottom:"0px"}],{duration:o.d??180,easing:M.out,fill:"forwards"}).finished}
+// fx = "pulse" (opacity 1 → .45 → 1 over 1.6 s), limited to a few beats
+const pulse=(el,n=3)=>el&&el.animate([{opacity:1},{opacity:.35},{opacity:1}],{duration:1600,iterations:n,easing:"ease-in-out"});
+// -stencil-particles: sparks
+function sparks(el,color="var(--green)"){if(!el)return;const r=el.getBoundingClientRect();if(!r.width)return;const cx=r.left+r.width/2,cy=r.top+r.height/2;
+  for(let i=0;i<9;i++){const p=document.createElement("span");p.className="spark";p.style.background=color;p.style.left=cx-2+"px";p.style.top=cy-2+"px";document.body.appendChild(p);
+    const ang=i/9*Math.PI*2+Math.random()*.4,dist=12+Math.random()*12;
+    p.animate([{transform:"translate(0,0) scale(1)",opacity:1},{transform:`translate(${Math.cos(ang)*dist}px,${Math.sin(ang)*dist}px) scale(.3)`,opacity:0}],{duration:520+Math.random()*160,easing:"cubic-bezier(.2,.7,.3,1)"}).onfinish=()=>p.remove()}}
+// layout transition across a container: rows keyed by data-m glide, enter, leave
+function snap(root){const m=new Map();root&&root.querySelectorAll("[data-m]").forEach(e=>m.set(e.dataset.m,{r:e.getBoundingClientRect(),html:e.outerHTML,meter:e.querySelector(".meter i")?.getBoundingClientRect().width,cnt:e.querySelector(".cnt")?.textContent,qa:e.querySelector(".qaw")?.textContent,st:e.dataset.st}));return m}
+function flip(root,before,cols){
+  if(!root||!before.size)return;const seen=new Set();
+  root.querySelectorAll("[data-m]").forEach(e=>{const k=e.dataset.m;seen.add(k);const b=before.get(k);
+    if(!b){anim(e,[{opacity:0},{opacity:1}],{d:260});return}
+    const dy=b.r.top-e.getBoundingClientRect().top;
+    if(Math.abs(dy)>.5)anim(e,[{transform:`translateY(${dy}px)`},{transform:"translateY(0)"}],{d:260});
+    const mi=e.querySelector(".meter i");if(mi&&b.meter!==undefined){const w=mi.getBoundingClientRect().width;if(Math.abs(w-b.meter)>.5)mi.animate([{width:b.meter+"px"},{width:w+"px"}],{duration:400,easing:M.out})}
+    const c=e.querySelector(".cnt");if(c&&b.cnt!==c.textContent)roll(c,+b.cnt,+c.textContent);
+    const q=e.querySelector(".qaw");if(q&&b.qa!==q.textContent)morph(q);
+    if(b.st&&b.st!==e.dataset.st)morph(e.querySelector(".stw"))});
+  before.forEach((b,k)=>{if(seen.has(k))return;const g=document.createElement("div");g.className="ghost";
+    Object.assign(g.style,{left:b.r.left+"px",top:b.r.top+"px",width:b.r.width+"px",height:b.r.height+"px"});
+    g.innerHTML=`<table style="width:100%;table-layout:fixed">${cols}<tbody>${b.html}</tbody></table>`;document.body.appendChild(g);
+    anim(g,[{opacity:1},{opacity:0}],{fill:"forwards"}).onfinish=()=>g.remove()});
+}
+// an indicator that glides between options (tabs underline, segmented control)
+const IND={};
+function glide(container,key){const on=container&&container.querySelector(".on");if(!on)return;
+  const ind=document.createElement("i");ind.className="ind";container.appendChild(ind);
+  const l=on.offsetLeft,w=on.offsetWidth,p=IND[key];IND[key]={l,w};Object.assign(ind.style,{left:l+"px",width:w+"px"});
+  if(p&&(p.l!==l||p.w!==w))ind.animate([{left:p.l+"px",width:p.w+"px"},{left:l+"px",width:w+"px"}],{duration:260,easing:M.out})}
+// every shimmer and skeleton sweeps on one clock (Tern: "the shimmer label's clock")
+new MutationObserver(ms=>{const t=-(performance.now()%2000)+"ms";ms.forEach(m=>m.addedNodes.forEach(n=>{if(n.nodeType!==1)return;
+  [n,...n.querySelectorAll(".shim,.bar")].forEach(e=>{if(e.classList.contains("shim")||e.classList.contains("bar"))e.style.animationDelay=t})}))}).observe(document.body,{childList:true,subtree:true});
+
+function toast(t){const e=$("toast");e.innerHTML=t;e.classList.remove("show");e.offsetWidth;e.classList.add("show");clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove("show"),2200)}
+
+/* ---------- small renderers ---------- */
+const stw=s=>`<span class="stw" style="color:var(${ST[s.state].c})"><span class="dot" style="background:var(${ST[s.state].c})"></span>${ST[s.state].w}</span>`;
+const qaCount=q=>q.checks.length?` ${q.checks.filter(c=>c[0]==="pass").length}/${q.checks.length}`:"";
+const qaWord=id=>{const q=QA[id];const w=QAS[q.status];return `<span class="qaw ${w[1]}">${w[0]}${qaCount(q)}</span>`};
+const glyph=c=>c[0]==="run"?`<span class="g"><span class="spin"></span></span>`:`<span class="g ${CK[c[0]][1]}">${CK[c[0]][0]}</span>`;
+function qaBlock(id){const q=QA[id];const w=QAS[q.status];
+  if(!q.checks.length)return `<div class="qa" data-qa="${id}"><div class="qh" style="border:0"><span><b>QA</b> · <span class="${w[1]}">${w[0]}</span></span><span class="mut">${esc(q.summary)}</span></div></div>`;
+  return `<div class="qa" data-qa="${id}"><div class="qh"><span><b>QA</b> · ${qaWord(id)} <span class="mut">· ${esc(q.where)} · ${q.when}</span></span><button class="btn" data-proof="${id}">View proof</button></div>
+   ${q.checks.map((c,i)=>`<div class="ck" data-ck="${i}">${glyph(c)}<span class="${c[0]==="pass"?"":"mut"}">${esc(c[1])}</span>${c[2]?`<span class="ev">${esc(c[2])}</span>`:"<span></span>"}</div>`).join("")}
+   <div class="qs">${esc(q.summary)} Recorded in ${esc(q.record)}.</div></div>`}
+
+/* ---------- summary: button shimmer + elapsed → slot folds open → skeleton → words stream in (md stream) → settles ---------- */
+function sumWords(id){const s=get(id),q=QA[id];
+  return `${s.goal}. ${s.steps.slice(0,3).map(x=>x[1]).reverse().map((t,i)=>i&&/^[A-Z][a-z]/.test(t)?t[0].toLowerCase()+t.slice(1):t).join(", then ")}. ${((x)=>/[.?!]$/.test(x)?x:x+".")(needs(s)?"Needs you: "+s.now:"Now: "+s.now.toLowerCase())} QA ${QAS[q.status][0]}${q.checks.length?`, ${q.checks.filter(c=>c[0]==="pass").length} of ${q.checks.length} checks`:""}.`.split(" ")}
+const secs=s=>((performance.now()-s.t0)/1000).toFixed(1)+"s";
+function sumMeta(id){const s=SUM[id];if(s.state==="loading")return secs(s);if(s.state==="streaming")return `${s.n} words · ${secs(s)}`;return `just now · ${s.dur} · $0.001`}
+function sumBtn(id,k){const s=SUM[id];const busy=s&&s.state!=="done";
+  return busy?`<button class="btn loading" data-sum="${id}" data-k="${k}" aria-busy="true"><span class="shim">Summarizing…</span><span class="el" data-sumel="${id}">${secs(s)}</span></button>`
+             :`<button class="btn" data-sum="${id}" data-k="${k}">${s?"Re-summarize":"Summarize"}${k==="mc"?" <kbd>S</kbd>":""}</button>`}
+function sumSlot(id){const s=SUM[id];if(!s)return"";
+  const label=s.state==="done"?"Summary · Haiku":`<span class="shim">${s.state==="loading"?(s.old?"Rewriting…":"Haiku is reading the thread…"):"Writing…"}</span>`;
+  const body=s.state==="loading"?(s.old?`<div class="sum-text">${esc(s.old.join(" "))}</div>`:`<div class="sum-skel"><div class="bar" style="width:94%"></div><div class="bar" style="width:81%"></div><div class="bar" style="width:58%"></div></div><div class="sum-text"></div>`)
+     :`<div class="sum-text">${esc(s.words.slice(0,s.state==="done"?s.words.length:s.n).join(" "))}${s.state==="streaming"?'<span class="caret"></span>':""}</div>`;
+  return `<div class="sum ${s.state}${s.old&&s.state==="loading"?" stale":""}" data-sumslot="${id}"><div class="sum-in"><div class="sum-head"><span class="sum-label">${label}</span><span class="sum-meta" data-summeta="${id}">${sumMeta(id)}</span></div>${body}</div></div>`}
+const slots=id=>document.querySelectorAll(`[data-sumslot="${id}"]`);
+function swapButtons(id){document.querySelectorAll(`[data-sum="${id}"]`).forEach(b=>{const t=document.createElement("div");t.innerHTML=sumBtn(id,b.dataset.k);const n=t.firstElementChild;
+  growW(b,()=>{b.className=n.className;b.innerHTML=n.innerHTML;b.toggleAttribute("aria-busy",n.hasAttribute("aria-busy"))});morph(b)})}
+function mountSlot(container,id,where){if(!container)return;const ex=container.querySelector(`[data-sumslot="${id}"]`);
+  if(ex){const t=document.createElement("div");t.innerHTML=sumSlot(id);const n=t.firstElementChild;grow(ex,()=>{ex.className=n.className;ex.innerHTML=n.innerHTML});morph(ex.querySelector(".sum-label"));return}
+  where(sumSlot(id));const el=container.querySelector(`[data-sumslot="${id}"]`);foldIn(el);stagger(el.querySelectorAll(".bar"),{y:0,x:-8,step:60,d:320,delay:80})}
+function summarize(id){
+  const prev=SUM[id];if(prev&&prev.state!=="done")return;
+  SUM[id]={state:"loading",t0:performance.now(),words:sumWords(id),n:0,old:prev?.words};
+  swapButtons(id);
+  if(mcOpen&&sel===id&&view==="sessions"){const cb=document.querySelector("#detail .cbody");mountSlot(cb,id,h=>cb.insertAdjacentHTML("afterbegin",h));cb&&cb.scrollTo({top:0,behavior:"smooth"})}
+  if(cardOpen&&focusId===id){const c=$("wcard");mountSlot(c,id,h=>c.querySelector(".acts").insertAdjacentHTML("beforebegin",h))}
+  const s=SUM[id];
+  s.tick=setInterval(()=>{document.querySelectorAll(`[data-sumel="${id}"]`).forEach(e=>e.textContent=secs(s));document.querySelectorAll(`[data-summeta="${id}"]`).forEach(e=>e.textContent=sumMeta(id))},100);
+  setTimeout(()=>startStream(id),1300);
+}
+function startStream(id){const s=SUM[id];
+  const outs=[...slots(id)].map(el=>{const sk=el.querySelector(".sum-skel"),tx=el.querySelector(".sum-text");return Promise.all([sk&&anim(sk,[{opacity:1},{opacity:0}],{d:140,fill:"forwards"}).finished,s.old&&anim(tx,[{opacity:.4},{opacity:0}],{d:140,fill:"forwards"}).finished])});
+  Promise.all(outs).then(()=>{
+    s.state="streaming";
+    slots(id).forEach(el=>grow(el,()=>{el.querySelector(".sum-skel")?.remove();const tx=el.querySelector(".sum-text");tx.getAnimations().forEach(a=>a.cancel());tx.innerHTML='<span class="caret"></span>';
+      el.classList.remove("loading","stale");el.classList.add("streaming");const lb=el.querySelector(".sum-label");lb.innerHTML='<span class="shim">Writing…</span>'}));
+    s.iv=setInterval(()=>{s.n++;const w=s.words[s.n-1];
+      slots(id).forEach(el=>{const tx=el.querySelector(".sum-text"),caret=tx.querySelector(".caret");grow(el,()=>{const sp=document.createElement("span");sp.className="w";sp.textContent=(s.n>1?" ":"")+w;tx.insertBefore(sp,caret)})});
+      if(s.n>=s.words.length){clearInterval(s.iv);finishSum(id)}},M.word);
+  });
+}
+function finishSum(id){const s=SUM[id];clearInterval(s.tick);s.dur=secs(s);s.state="done";delete s.old;
+  slots(id).forEach(el=>{el.classList.remove("streaming");el.classList.add("done");
+    const c=el.querySelector(".caret");c&&anim(c,[{opacity:1},{opacity:0}],{fill:"forwards"}).finished.then(()=>c.remove());
+    const lb=el.querySelector(".sum-label");lb.textContent="Summary · Haiku";morph(lb);
+    const mt=el.querySelector(".sum-meta");mt.textContent=sumMeta(id);morph(mt)});
+  swapButtons(id);
+}
+function wireSum(root){root.querySelectorAll("[data-sum]").forEach(b=>b.onclick=()=>summarize(b.dataset.sum))}
+
+/* ---------- window: tabs, terminal, dock pill ---------- */
+const prevTab={};let prevPill=null,prevFocusNeeds=null;
+function renderWindow(){
+  $("ttabs").innerHTML=S.filter(s=>s.state!=="idle").map(s=>`<div class="ttab ${s.id===focusId?"on":""}" data-f="${s.id}"><span class="dot" style="background:var(${ST[s.state].c})"></span>${s.short} · ${esc(s.tab)}</div>`).join("")+`<div class="ttab ${focusId==="shell"?"on":""}" data-f="shell">zsh</div>`;
+  S.forEach(s=>{if(prevTab[s.id]&&prevTab[s.id]!==s.state){const d=document.querySelector(`[data-f="${s.id}"] .dot`);morph(d?.parentElement);if(needs(s))pulse(d,3)}prevTab[s.id]=s.state});
+  const s=get(focusId);
+  $("term").innerHTML=s?`<div class="t">agent · ${esc(s.repo)} · ${esc(s.branch)}</div><br>`+s.steps.slice().reverse().map(x=>`<div>● ${esc(x[1])}</div>`).join("")+(s.quote&&needs(s)?`<br><div class="u">${esc(s.quote)}</div>`:"")+`<br><div class="t">›</div>`:`<div>➜ ~/code/tidepool</div><div class="t">$</div>`;
+  $("wbranch").textContent=s?s.branch:"—";
+  const n=S.filter(needs).length;$("wneeds").textContent=`${n} need you`;
+  const html=s?`<span class="dot" style="background:var(${ST[s.state].c})"></span><span>${esc(s.title)}</span>${needs(s)?`<span class="mut">·</span><span class="amber">needs you</span>`:s.state==="working"?`<span class="mut">· ${esc(s.now)}</span>`:""}`
+             :`<span class="dot" style="background:var(--amber)"></span><span class="amber">${n} sessions need you</span><span class="mut">· ⌥Space</span>`;
+  const p=$("pill");if(p.innerHTML!==html){const had=prevPill!==null;growW(p,()=>{p.innerHTML=html});if(had)morph(p)}prevPill=html;
+  const fn=s?needs(s):n>0;if(prevFocusNeeds===false&&fn)pulse(p.querySelector(".dot"),3);prevFocusNeeds=fn;
+  document.querySelectorAll("[data-f]").forEach(e=>e.onclick=()=>{const changed=focusId!==e.dataset.f;focusId=e.dataset.f;prevFocusNeeds=null;if(changed&&cardOpen){cardOpen=false;renderCard()}renderWindow()});
+}
+
+let lastCardKey=null;
+function renderCard(){
+  const c=$("wcard"),s=get(focusId);
+  c.classList.toggle("open",cardOpen);if(!cardOpen){lastCardKey=null;return}
+  const key=focusId+"|"+(s?s.state+s.now+QA[s.id].status+qaCount(QA[s.id]):S.filter(needs).length);
+  if(!s)c.innerHTML=`<div class="h">Sessions</div>`+S.filter(needs).map(x=>`<div class="r"><span>${x.short}</span><span>${esc(x.now)}</span></div>`).join("")+`<div class="acts"><button class="btn primary" data-open>Open Mission Control</button></div>`;
+  else c.innerHTML=`<div class="h"><span class="dot" style="background:var(${ST[s.state].c})"></span>${esc(s.title)}</div>
+    <div class="r"><span>Waiting on</span><span class="${needs(s)?"amber":"mut"}">${needs(s)?"You: "+esc(s.now):esc(s.now)}</span></div>
+    <div class="r"><span>Goal</span><span>${esc(s.goal)}</span></div>
+    <div class="r"><span>Ticket</span><span>${s.ticket||"—"}</span></div>
+    <div class="r"><span>Phase</span><span>${s.phase[2]} › ${s.phase[0]} of ${s.phase[1]}</span></div>
+    <div class="r"><span>QA</span><span>${qaWord(s.id)} <span class="mut">· ${esc(QA[s.id].summary)}</span></span></div>
+    ${s.prs.map(p=>`<div class="r"><span>PR</span><span>${pr(p)}</span></div>`).join("")}
+    <div class="r"><span>Last steps</span><span></span></div>
+    <div class="steps">${s.steps.slice(0,3).map(x=>`<div>${x[0]} · ${esc(x[1])}</div>`).join("")}</div>
+    ${sumSlot(s.id)}
+    <div class="acts"><button class="btn primary" data-open="${s.id}">Open in Mission Control</button>${sumBtn(s.id,"card")}</div>`;
+  if(lastCardKey===null)stagger(c.querySelectorAll(".h,.r,.steps,.sum,.acts"),{y:4,step:14,d:240,delay:40});
+  else if(lastCardKey!==key)anim(c,[{opacity:.5},{opacity:1}]);
+  lastCardKey=key;
+  c.querySelectorAll("[data-open]").forEach(b=>b.onclick=()=>{if(b.dataset.open)sel=b.dataset.open;setMc(true)});
+  wireSum(c);
+}
+
+/* ---------- Mission Control ---------- */
+function counts(){return{needs:S.filter(needs).length,work:S.filter(s=>s.state==="working").length,prs:S.reduce((a,s)=>a+(s.state!=="done"&&s.state!=="idle"?s.prs.length:0),0),stale:S.filter(s=>s.stale).length}}
+let prevStats=[],lastView=null,lastDetail={},pendingFold=false;
+function renderMc(o={}){
+  const k=counts();
+  const stats=[[k.needs,"Needs you","amber"],[k.work,"Working","blue"],[k.prs,"PRs toward prod",""],[k.stale,"Stale, holding a worktree","mut"]];
+  $("stats").innerHTML=stats.map(x=>`<div class="stat"><b class="${x[2]}"><span>${x[0]}</span></b><span>${x[1]}</span></div>`).join("");
+  $("stats").querySelectorAll("b>span").forEach((e,i)=>roll(e,prevStats[i],stats[i][0]));prevStats=stats.map(x=>x[0]);
+  const V=[["sessions","Sessions",S.length],["release","Release",S.reduce((a,s)=>a+s.prs.length,0)],["collisions","Collisions",1],["stale","Stale",k.stale]];
+  $("vtabs").innerHTML=V.map(v=>`<div class="vtab ${view===v[0]?"on":""}" data-v="${v[0]}">${v[1]}<i>${v[2]}</i></div>`).join("");
+  glide($("vtabs"),"vtabs");
+  document.querySelectorAll("[data-v]").forEach(e=>e.onclick=()=>{view=e.dataset.v;renderMc()});
+  const keys={sessions:[["↑↓","select"],["↵","jump"],["/","reply"],["⌘↵","primary"],["S","summarize"],["Tab","views"],["D","digest"],["esc","close"]],
+    release:[["↑↓","select"],["↵","open PR"],["Tab","views"],["esc","close"]],collisions:[["↵","jump"],["P","pause one"],["Tab","views"],["esc","close"]],stale:[["↵","jump"],["K","kill watcher"],["Tab","views"],["esc","close"]]}[view];
+  const dk=keys.map(x=>`<span><kbd>${x[0]}</kbd>${x[1]}</span>`).join("");
+  if($("dock").innerHTML!==dk){const had=$("dock").innerHTML;$("dock").innerHTML=dk;if(had)morph($("dock"))}
+  const oc=document.querySelector("#detail .cbody");if(oc&&lastDetail.id===sel)lastDetail.scroll=oc.scrollTop;
+  const before=lastView===view&&!o.arrive?snap($("body")):new Map();
+  ({sessions:viewSessions,release:viewRelease,collisions:viewCollisions,stale:viewStale})[view]();
+  if(o.arrive){}
+  else if(lastView!==null&&lastView!==view){const dir=VIEWS.indexOf(view)>VIEWS.indexOf(lastView)?1:-1;anim($("body"),[{opacity:0,transform:`translateX(${dir*14}px)`},{opacity:1,transform:"translateX(0)"}],{d:240})}
+  else flip($("body"),before,$("body").querySelector("colgroup")?.outerHTML||"");
+  lastView=view;
+}
+function tickBeacon(){if(!mcOpen)return;const sec=Math.round((performance.now()-beaconAt)/1000);$("hmeta").textContent=`${S.length} sessions · beacons updated ${sec<2?"just now":sec+" s ago"}`}
+setInterval(tickBeacon,1000);
+
+function viewSessions(){
+  let rows=S.slice().sort((a,b)=>ST[a.state].o-ST[b.state].o);
+  if(filter==="needs")rows=rows.filter(needs);
+  if(filter==="repo")rows=rows.filter(s=>s.repo==="tidepool/web");
+  if(!rows.find(r=>r.id===sel))sel=rows[0]?.id;
+  let g="",html="";
+  rows.forEach(s=>{const gg=ST[s.state].g;if(gg!==g){g=gg;html+=`<tr class="group" data-m="g-${gg}"><td colspan="7">${gg} <span class="faint cnt">${rows.filter(r=>ST[r.state].g===gg).length}</span></td></tr>`}
+    html+=`<tr data-s="${s.id}" data-m="${s.id}" data-st="${s.state}" class="${s.id===sel?"sel":""}" style="--sel:var(${ST[s.state].c})"><td>${stw(s)}</td><td>${s.short} · ${esc(s.tab)}</td><td class="tk">${s.ticket||"—"}</td>
+    <td class="mut"><span class="meter"><i style="width:${s.phase[0]/s.phase[1]*100}%;${s.state==="done"?"background:var(--green)":""}"></i></span>${s.phase[0]}/${s.phase[1]}</td>
+    <td class="${needs(s)?"":"mut"}">${esc(s.now)}${s.coll?`<span class="flag">⚠ same file</span>`:""}${s.stale?`<span class="flag">⚠ holds worktree</span>`:""}</td><td>${qaWord(s.id)}</td><td class="mono mut">${s.age}</td></tr>`});
+  $("body").innerHTML=`<div class="list">
+    <div class="tool"><span>Sorted by who needs you, then age</span><div class="seg">${[["all","All"],["needs","Needs you"],["repo","tidepool/web"]].map(f=>`<span data-flt="${f[0]}" class="${filter===f[0]?"on":""}">${f[1]}</span>`).join("")}</div></div>
+    <table><colgroup><col style="width:104px"><col style="width:200px"><col style="width:80px"><col style="width:90px"><col><col style="width:92px"><col style="width:44px"></colgroup>
+    <thead><tr><th>State</th><th>Session</th><th>Ticket</th><th>Phase</th><th>Now / asks</th><th>QA</th><th>Age</th></tr></thead><tbody>${html}</tbody></table></div>
+    <div class="card" id="detail"></div>`;
+  document.querySelectorAll("[data-s]").forEach(e=>e.onclick=()=>{sel=e.dataset.s;renderMc()});
+  document.querySelectorAll("[data-flt]").forEach(e=>e.onclick=()=>{filter=e.dataset.flt;renderMc()});
+  glide(document.querySelector("#body .seg"),"seg");
+  renderDetail();
+}
+
+function renderDetail(){
+  const d=$("detail"),s=get(sel);if(!d)return;
+  if(!s){d.innerHTML=`<div class="empty">Nothing needs you.<br><span class="faint">Every session is working or done.</span></div>`;lastDetail={};return}
+  let head="",block="",foot="";
+  const replyBox=(chips,hint)=>`<div class="reply">${chips?`<div class="chips">${chips.map(c=>`<button class="chip" data-chip="${esc(c)}">${esc(c)}</button>`).join("")}</div>`:""}
+     <div class="row"><input id="replyIn" placeholder="Reply to ${s.short}…"><button class="btn" data-send>Send</button><button class="btn" data-jump>Jump <kbd>↵</kbd></button></div><div class="hint">${hint}</div></div>`;
+  if(s.state==="asks"){head=`<button class="btn primary" data-primary>${s.primary} <kbd>⌘↵</kbd></button>`;
+    block=`<div class="q" data-block><small>Asked ${s.age} ago · the session's own words</small>"${esc(s.quote)}"</div>`;foot=replyBox(s.chips,"Idle session: your reply starts its next turn.")}
+  else if(s.state==="failed"){head=`<button class="btn primary" data-primary>${s.primary} <kbd>⌘↵</kbd></button>`;
+    block=`<div class="q red" data-block><small>Failed check · type check · 2nd failure</small>The turn ended on a red check.<pre>${esc(s.error)}</pre></div>`;foot=replyBox(s.chips,"Idle session: your reply starts its next turn.")}
+  else if(s.state==="form"){head=`<button class="btn primary" data-jump>Answer in session <kbd>↵</kbd></button>`;
+    block=`<div data-block><div class="q"><small>Open ask form · 4 questions · answer it in the session</small>"Pick a priority for each ticket on the Q3 wishlist."</div><div class="form-prev">${s.form.map(f=>`<div><span>${esc(f[0])}</span><span>${esc(f[1])}</span></div>`).join("")}</div></div>`;
+    foot=`<div class="reply"><div class="hint">The agent's forms can only be answered in the session. Jump opens it with the form focused.</div></div>`}
+  else if(s.state==="approval"){head=`<button class="btn primary" data-allow>Allow <kbd>⌘↵</kbd></button>`;
+    block=`<div class="q" data-block><small>Tool approval · bash</small>Run <span class="mono">${esc(s.approval)}</span> in ${esc(s.repo)}?</div>`;
+    foot=`<div class="reply"><div class="row"><button class="btn" data-allow>Allow once</button><button class="btn" data-allow>Allow for session</button><button class="btn danger" data-deny>Deny</button><button class="btn" data-jump style="margin-left:auto">Jump <kbd>↵</kbd></button></div><div class="hint">Answered through the agent's approval API; the session's own dialog closes.</div></div>`}
+  else if(s.state==="working"){head=`<button class="btn" data-jump>Jump <kbd>↵</kbd></button>`;
+    block=`<div class="q blue" data-block><small>Now</small>${esc(s.now)}</div>`;foot=replyBox(["Summarize where you are","Pause after this step","Stop"],"Working: delivered at its next step, without interrupting the current tool.")}
+  else if(s.state==="done"){head=`<button class="btn" data-jump>Jump <kbd>↵</kbd></button>`;
+    block=`<div class="q green" data-block><small>Finished ${s.age} ago</small>${esc(s.result)}</div>`;foot=replyBox(["Delete the branches","Close this session"],"Idle session: your reply starts its next turn.")}
+  else{head=`<button class="btn" data-jump>Jump <kbd>↵</kbd></button>`;
+    block=`<div class="q" data-block><small>Idle 4 days · still holding resources</small>Worktree api-tp-455-csv-export and a running watcher.</div>`;
+    foot=`<div class="reply"><div class="row"><button class="btn">Kill watcher</button><button class="btn">Park session</button><button class="btn" data-jump style="margin-left:auto">Jump <kbd>↵</kbd></button></div></div>`}
+  d.innerHTML=`<div class="ch"><div><div class="t">${s.short} · ${esc(s.title)}</div><div class="m">${s.ticket||"no ticket"} · ${esc(s.repo)} · ${s.phase[2]} › ${s.phase[0]} of ${s.phase[1]}</div></div><div class="acts">${sumBtn(s.id,"mc")}${head}</div></div>
+   <div class="cbody">${sumSlot(s.id)}${block}${qaBlock(s.id)}
+   <dl class="kv"><dt>Goal</dt><dd>${esc(s.goal)}</dd><dt>Branch</dt><dd class="mono">${esc(s.branch)}</dd><dt>Jobs</dt><dd>${esc(s.jobs)}</dd>
+   ${s.prs.map(p=>`<dt>PR</dt><dd title="${esc(p[0]+" ("+p[1]+")")}">${pr(p)}</dd>`).join("")}
+   <dt>Touched</dt><dd>${esc(s.touched)}</dd><dt>Cost · time</dt><dd>${s.cost}</dd></dl>
+   <div class="sec">Recent steps</div><div class="steps">${s.steps.map(x=>`<div><span>${x[0]}</span><span>${esc(x[1])}</span></div>`).join("")}</div></div>${foot}`;
+  wireDetail(d,s);
+  // motion for what changed in this session since the last draw (never for a selection change)
+  const qa=QA[s.id].checks.map(c=>c[0]).join(""),cb=d.querySelector(".cbody");
+  if(lastDetail.id===s.id){
+    if(lastDetail.scroll)cb.scrollTop=lastDetail.scroll;
+    if(lastDetail.state!==s.state){
+      morph(d.querySelector(".ch .t"));d.querySelectorAll(".ch .acts .btn").forEach(morph);
+      if(pendingFold){foldIn(d.querySelector("[data-block]"),{delay:40});foldIn(d.querySelector(".reply"),{delay:80})}
+      else{morph(d.querySelector("[data-block]"));anim(d.querySelector(".reply"),[{opacity:.3},{opacity:1}])}}
+    if(lastDetail.step!==s.steps[0][1]){const st=d.querySelectorAll(".steps>div");const h=st[0]?.getBoundingClientRect().height||18;
+      anim(st[0],[{opacity:0,transform:"translateY(-6px)"},{opacity:1,transform:"translateY(0)"}],{d:280});[...st].slice(1).forEach(e=>anim(e,[{transform:`translateY(-${h}px)`},{transform:"translateY(0)"}],{d:280}))}
+    if(lastDetail.qa!==qa){[...qa].forEach((c,i)=>{if(lastDetail.qa[i]!==c){const row=d.querySelector(`[data-ck="${i}"]`);morph(row);if(c==="pass")sparks(row.querySelector(".g"))}});morph(d.querySelector(".qa .qaw"))}
+  }
+  pendingFold=false;
+  lastDetail={id:s.id,state:s.state,qa,step:s.steps[0][1],scroll:cb.scrollTop};
+}
+function wireDetail(d,s){
+  const send=t=>{if(!t)return;const inp=$("replyIn");
+    const go=()=>{toast(`Sent to <b>${s.short}</b>: “${esc(t)}” · ${s.state==="working"?"delivered at its next step":"started its next turn"}`);s.state="working";s.now="Working on: "+t;s.steps.unshift(["now","You: "+t]);beaconAt=performance.now();renderAll()};
+    if(inp&&inp.value){anim(inp,[{color:"var(--fg)"},{color:"transparent"}],{d:120,fill:"forwards"}).finished.then(()=>{inp.value="";go()})}else go()};
+  d.querySelectorAll("[data-chip]").forEach(b=>b.onclick=()=>{anim(b,[{transform:"scale(1)"},{transform:"scale(.94)"},{transform:"scale(1)"}],{d:180});send(b.dataset.chip)});
+  d.querySelectorAll("[data-send]").forEach(b=>b.onclick=()=>send($("replyIn").value.trim()));
+  d.querySelectorAll("[data-primary]").forEach(b=>b.onclick=()=>send(s.primary));
+  d.querySelectorAll("[data-jump]").forEach(b=>b.onclick=()=>jump(s.id));
+  d.querySelectorAll("[data-proof]").forEach(b=>b.onclick=()=>openProof(b.dataset.proof));
+  wireSum(d);
+  const answer=(ok,label)=>{const btns=d.querySelectorAll("[data-allow],[data-deny]");btns.forEach(b=>b.classList.add("loading"));
+    const b0=d.querySelector(".ch [data-allow]");if(b0)growW(b0,()=>{b0.innerHTML=`<span class="spin"></span> ${ok?"Allowing…":"Denying…"}`});
+    setTimeout(()=>Promise.all([foldOut(d.querySelector("[data-block]")),foldOut(d.querySelector(".reply"))]).then(()=>{
+      toast(ok?`Allowed <span class="mono">${esc(s.approval)}</span> for ${s.short} · ${label}`:`Denied for ${s.short}`);
+      s.state="working";s.now=ok?"Running npm publish":"Approval denied, rethinking";s.steps.unshift(["now",ok?"Approved: npm publish":"Approval denied"]);pendingFold=true;beaconAt=performance.now();renderAll()}),350)};
+  d.querySelectorAll("[data-allow]").forEach(b=>b.onclick=()=>answer(true,b.textContent.includes("session")?"for this session":"once"));
+  d.querySelectorAll("[data-deny]").forEach(b=>b.onclick=()=>answer(false));
+  const ri=$("replyIn");if(ri)ri.onkeydown=e=>{if(e.key==="Enter"){e.stopPropagation();send(ri.value.trim())}if(e.key==="Escape"){e.stopPropagation();ri.blur()}};
+}
+
+function viewRelease(){
+  const rows=S.flatMap(s=>s.prs.map(p=>({s,p})));
+  const stage=({s})=>s.state==="done"?["In production","green"]:s.id==="merge"?["Release PR · awaiting merge","amber"]:s.state==="failed"?["CI failed","red"]:s.state==="idle"?["Draft","mut"]:s.state==="asks"?["CI green · awaiting merge","amber"]:["CI running","blue"];
+  $("body").innerHTML=`<div class="list"><div class="tool"><span>Every PR a session opened, toward production. Deploy order: API first, then web.</span></div>
+   <table><colgroup><col style="width:120px"><col><col style="width:200px"><col style="width:90px"></colgroup>
+   <thead><tr><th>Session</th><th>PR</th><th>Stage</th><th>Ticket</th></tr></thead><tbody>
+   ${rows.map(r=>{const st=stage(r);return`<tr data-m="${r.p[0]}" data-st="${r.s.state}"><td>${stw(r.s)}</td><td>${pr(r.p)}</td><td class="${st[1]}">${st[0]}</td><td class="tk">${r.s.ticket||"—"}</td></tr>`}).join("")}</tbody></table></div>`;
+}
+function viewCollisions(){
+  $("body").innerHTML=`<div class="list"><div class="tool"><span>Sessions touching the same repo, branch or file</span></div>
+   <table><colgroup><col style="width:260px"><col><col style="width:200px"></colgroup><thead><tr><th>Where</th><th>Sessions</th><th>Since</th></tr></thead><tbody>
+   <tr class="sel" style="--sel:var(--amber)"><td class="mono">tidepool/web · CommandBar.tsx</td><td>${stw(get("email"))} SEARCH · tp-489 &nbsp; ${stw(get("verify"))} INVITE · tp-493</td><td class="mut">2m · different branches</td></tr>
+   </tbody></table>
+   <div class="q" style="margin:14px 0"><small>Why it matters</small>Both branches change the same file, so whichever merges second will conflict. Pausing one or sending it a heads-up avoids the surprise diff.</div>
+   <div style="display:flex;gap:8px"><button class="btn" onclick="toast('Sent a heads-up to SEARCH and INVITE')">Tell both</button><button class="btn" onclick="toast('INVITE pauses after its current step')">Pause INVITE</button></div></div>`;
+}
+function viewStale(){
+  $("body").innerHTML=`<div class="list"><div class="tool"><span>Sessions idle over 2 days that still hold something</span></div>
+   <table><colgroup><col style="width:120px"><col style="width:220px"><col><col style="width:220px"></colgroup><thead><tr><th>State</th><th>Session</th><th>Holds</th><th></th></tr></thead><tbody>
+   ${S.filter(s=>s.stale).map(s=>`<tr data-m="${s.id}"><td>${stw(s)} <span class="mono mut">${s.age}</span></td><td>${s.short} · ${esc(s.tab)}</td><td class="mut">worktree · 1 watcher · ${s.prs.map(pr).join(", ")}</td><td><button class="btn" onclick="toast('Killed the watcher')">Kill watcher</button> <button class="btn" onclick="jump('${s.id}')">Jump</button></td></tr>`).join("")}
+   </tbody></table></div>`;
+}
+
+/* ---------- sheets ---------- */
+function openSheet(el){el.classList.add("open");stagger(el.querySelectorAll(".sb>*"),{y:6,step:24,d:300,delay:140,max:14})}
+function closeSheets(){document.querySelectorAll(".sheet.open").forEach(x=>x.classList.remove("open"))}
+function openProof(id){
+  const s=get(id),q=QA[id],el=$("proof");
+  el.innerHTML=`<div class="sh"><span class="title" style="font-size:14px">QA · ${s.short} <span class="mut" style="font-weight:400;font-size:12px">· ${QAS[q.status][0]}${qaCount(q)}</span></span><button class="btn quiet" data-close>Close <kbd>esc</kbd></button></div>
+   <div class="sb proof"><div>${esc(q.summary)}</div><div class="pk" style="margin-top:8px"><span>Where</span><span>${esc(q.where)}</span><span>When</span><span>${q.when}</span><span>Recorded</span><span>${esc(q.record)}</span></div>
+   ${q.checks.map((c,i)=>{const d=c[3];return `<h3>${glyph(c)}${i+1}. ${esc(c[1])}</h3>
+     <div class="pk"><span>Steps</span><span>${esc(d.steps)}</span><span>Expected</span><span>${esc(d.expected)}</span><span>Observed</span><span class="${c[0]==="pass"?"":"mut"}">${esc(d.observed)}</span></div>
+     ${d.shot?`<div class="shot">screenshot · ${esc(d.shot)}</div>`:""}${d.log?`<pre>${esc(d.log)}</pre>`:""}`}).join("")}</div>`;
+  el.querySelector("[data-close]").onclick=closeSheets;
+  openSheet(el);
+}
+let digestReady=false;
+function openDigest(){
+  const el=$("sheet"),b=$("digestBody");
+  if(digestReady){openSheet(el);return}
+  b.innerHTML=`<div class="mut" style="font-size:11.5px"><span class="shim">Haiku is reading 9 beacons…</span></div>${[0,1,2].map(()=>`<h4><span class="bar" style="display:block;width:90px;height:8px"></span></h4><div class="bar" style="width:92%"></div><div class="bar" style="width:76%"></div><div class="bar" style="width:84%"></div>`).join("")}`;
+  openSheet(el);
+  setTimeout(()=>{const n=S.filter(needs);
+    const html=`<div class="mut" style="font-size:11.5px">Written on request by Haiku from the beacons · $0.002</div>
+      <h4>Needs you</h4><ul>${n.map(s=>`<li><b>${s.short}</b> ${esc(/^[A-Z][a-z]/.test(s.now)?s.now.charAt(0).toLowerCase()+s.now.slice(1):s.now)}</li>`).join("")}</ul>
+      <h4>Finished</h4><ul><li><b>TZ</b> merged and deployed the reminder timezone fix to production.</li><li><b>AVATAR</b> opened 2 PRs; the API one has to ship first.</li></ul>
+      <h4>Heads-up</h4><ul><li><b>INVITE</b> and <b>SEARCH</b> both edit <span class="mono">CommandBar.tsx</span> in tidepool/web.</li><li><b>EXPORT</b> has been idle 4 days and still holds a worktree and a running watcher.</li></ul>`;
+    const kids=[...b.children];Promise.all(kids.map(k=>anim(k,[{opacity:1},{opacity:0}],{d:140,fill:"forwards"}).finished)).then(()=>{grow(b,()=>{b.innerHTML=html});stagger(b.querySelectorAll("div,h4,li"),{y:5,step:40,d:300});digestReady=true})},1400);
+}
+
+/* ---------- open, close, jump ---------- */
+function renderAll(){renderWindow();if(cardOpen)renderCard();if(mcOpen)renderMc()}
+function jump(id){focusId=id;setMc(false);renderWindow();toast(`Jumped to ${get(id).short}`)}
+function setMc(o){
+  if(o===mcOpen)return;mcOpen=o;$("scrim").classList.toggle("open",o);closeSheets();
+  if(o){cardOpen=false;renderCard();beaconAt=performance.now()-4000;tickBeacon();lastView=null;lastDetail={};renderMc({arrive:true});
+    // arrival choreography: head, stats, tabs, rows cascade, then the detail card slides in
+    stagger([$("ovhead"),...$("stats").children,$("vtabs"),document.querySelector("#body .tool")],{y:6,step:26,d:300,delay:40});
+    stagger(document.querySelectorAll("#body tbody tr"),{y:8,step:18,d:320,delay:140,max:10});
+    anim($("detail"),[{opacity:0,transform:"translateX(14px)"},{opacity:1,transform:"translateX(0)"}],{d:340,delay:180})}
+}
+function moveSel(d){const ids=[...document.querySelectorAll("tr[data-s]")].map(e=>e.dataset.s);const i=ids.indexOf(sel);sel=ids[Math.max(0,Math.min(ids.length-1,i+d))];renderMc()}
+
+$("pill").onclick=()=>{cardOpen=!cardOpen;renderCard()};
+$("closeBtn").onclick=()=>setMc(false);
+$("digestBtn").onclick=openDigest;
+$("sheet").querySelector("[data-close]").onclick=closeSheets;
+$("collbadge").onclick=()=>{view="collisions";renderMc()};
+addEventListener("keydown",e=>{
+  if(e.altKey&&e.code==="Space"){e.preventDefault();setMc(!mcOpen);return}
+  if(!mcOpen){if(e.key==="Escape"&&cardOpen){cardOpen=false;renderCard()}return}
+  if(document.activeElement?.tagName==="INPUT")return;
+  if(e.key==="Escape"){if(document.querySelector(".sheet.open"))closeSheets();else setMc(false)}
+  else if(e.key==="ArrowDown"&&view==="sessions"){e.preventDefault();moveSel(1)}
+  else if(e.key==="ArrowUp"&&view==="sessions"){e.preventDefault();moveSel(-1)}
+  else if(e.key==="Tab"){e.preventDefault();view=VIEWS[(VIEWS.indexOf(view)+(e.shiftKey?3:1))%4];renderMc()}
+  else if(e.key==="Enter"&&view==="sessions"){if(e.metaKey)document.querySelector("#detail [data-primary],#detail .ch [data-allow]")?.click();else jump(sel)}
+  else if(e.key==="/"){e.preventDefault();$("replyIn")?.focus()}
+  else if(e.key.toLowerCase()==="d")openDigest();
+  else if(e.key.toLowerCase()==="s"&&sel&&view==="sessions")summarize(sel);
+});
+
+/* ---------- live updates: what beacons arriving look like ---------- */
+const LIVE=[
+  [1500,()=>{const q=QA.verify;q.checks[2][0]="pass";q.checks[3][0]="run";q.summary="3 of 4 checks done so far.";const s=get("verify");s.now="QA: revoking a link stops new joins";s.steps.unshift(["now","QA passed: expired link shows a friendly error"])}],
+  [5000,()=>{const s=get("bgimg");Object.assign(s,{state:"asks",now:"CI green. Merge both PRs?",quote:"Both PRs are green. Merge the API PR first, then web?",chips:["Merge both","API only","Wait"],primary:"Merge both",jobs:"CI passed",phase:[6,6,"Ship"]});s.steps.unshift(["now","CI passed on both PRs"]);toast("<b>AVATAR</b> needs you: CI is green")}],
+  [9000,()=>{const q=QA.verify;q.checks[3][0]="pass";q.status="passed";q.summary="All 4 checks passed.";const s=get("verify");s.now="Writing QA notes to the PR";s.phase=[4,5,"Build"];s.steps.unshift(["now","QA passed: revoking stops new joins"])}],
+];
+$("liveBtn").onclick=()=>{const b=$("liveBtn");b.classList.add("loading");b.innerHTML='<span class="shim">Live updates playing…</span>';
+  LIVE.forEach(([t,f])=>setTimeout(()=>{f();beaconAt=performance.now();renderAll()},t));
+  setTimeout(()=>{b.classList.remove("loading");b.textContent="Live updates played";morph(b)},LIVE.at(-1)[0]+400)};
+
+renderWindow();cardOpen=true;renderCard();
+</script>
+</body></html>
